@@ -15,7 +15,7 @@ function Topbar() {
 
     try {
       await logout()
-      navigate('/login', { replace: true })
+      navigate('/', { replace: true })
     } catch (error) {
       setLogoutError(
         error.response?.data?.message || 'Unable to sign out. Please try again.',
