@@ -9,7 +9,7 @@
 
 The server creates the declared model indexes after connecting. Demo-account seeding is disabled by default; enable `SEED_DEMO_USER=true` only in development and set the `DEMO_USER_*` values. Do not use the example credentials or secrets outside local testing.
 
-For production, route the frontend's same-origin `/api` path to this server with a reverse proxy so the HttpOnly session cookie and CSRF cookies remain first-party.
+For production, route the frontend's same-origin `/api` path to this server with a reverse proxy so the HttpOnly session cookie and CSRF cookies remain first-party. Direct cross-origin requests require `CLIENT_URL` to exactly match the frontend origin; production auth and CSRF cookies use `Secure` and `SameSite=None`. Some browsers block third-party cookies regardless, so the same-origin proxy is the most reliable option.
 
 ## API
 

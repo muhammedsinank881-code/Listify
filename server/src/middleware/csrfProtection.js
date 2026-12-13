@@ -6,7 +6,7 @@ const isProduction = process.env.NODE_ENV === 'production'
 const csrfCookieOptions = {
   httpOnly: true,
   secure: isProduction,
-  sameSite: 'strict',
+  sameSite: isProduction ? 'none' : 'strict',
   path: '/',
 }
 

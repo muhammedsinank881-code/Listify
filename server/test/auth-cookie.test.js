@@ -4,10 +4,10 @@ import bcrypt from 'bcryptjs'
 import mongoose from 'mongoose'
 import jwt from 'jsonwebtoken'
 
-process.env.JWT_SECRET = 'auth-cookie-test-jwt-secret'
-process.env.CSRF_SECRET = 'auth-cookie-test-csrf-secret'
-process.env.NODE_ENV = 'test'
-process.env.CLIENT_URL = 'http://127.0.0.1:5173'
+process.env.JWT_SECRET = 'auth-cookie-test-jwt-secret-at-least-32'
+process.env.CSRF_SECRET = 'auth-cookie-test-csrf-secret-at-least-32'
+process.env.NODE_ENV = 'production'
+process.env.CLIENT_URL = 'https://listify-phi-two.vercel.app'
 
 const [{ default: app }, { default: User }, { default: AuthSession }] =
   await Promise.all([
@@ -59,14 +59,35 @@ after(
     ),
 )
 
-test('login sets a valid JWT cookie accepted by /auth/me', async () => {
+test('cross-origin CSRF and auth cookies support login and /auth/me', async () => {
   const apiUrl = `http://127.0.0.1:${server.address().port}/api`
-  const csrfResponse = await fetch(`${apiUrl}/csrf-token`)
+  const csrfResponse = await fetch(`${apiUrl}/csrf-token`, {
+    headers: { Origin: process.env.CLIENT_URL },
+  })
   assert.equal(csrfResponse.status, 200)
+  assert.equal(
+    csrfResponse.headers.get('access-control-allow-origin'),
+    process.env.CLIENT_URL,
+  )
+  assert.equal(csrfResponse.headers.get('access-control-allow-credentials'), 'true')
 
   const { csrfToken } = await csrfResponse.json()
-  const csrfCookies = csrfResponse.headers
-    .getSetCookie()
+  const csrfSetCookies = csrfResponse.headers.getSetCookie()
+  const csrfSessionCookie = csrfSetCookies.find((cookie) =>
+    cookie.startsWith('csrf-session='),
+  )
+  const csrfTokenCookie = csrfSetCookies.find((cookie) =>
+    cookie.startsWith('csrf-token='),
+  )
+  assert.ok(csrfSessionCookie, 'CSRF session cookie should be set')
+  assert.ok(csrfTokenCookie, 'CSRF token cookie should be set')
+  for (const cookie of [csrfSessionCookie, csrfTokenCookie]) {
+    assert.match(cookie, /;\s*Secure(?:;|$)/i)
+    assert.match(cookie, /;\s*HttpOnly(?:;|$)/i)
+    assert.match(cookie, /;\s*SameSite=None(?:;|$)/i)
+  }
+
+  const csrfCookies = csrfSetCookies
     .map((cookie) => cookie.split(';')[0])
     .join('; ')
   const loginResponse = await fetch(`${apiUrl}/auth/login`, {
@@ -74,6 +95,7 @@ test('login sets a valid JWT cookie accepted by /auth/me', async () => {
     headers: {
       Cookie: csrfCookies,
       'Content-Type': 'application/json',
+      Origin: process.env.CLIENT_URL,
       'x-csrf-token': csrfToken,
     },
     body: JSON.stringify({ email: user.email, password }),
@@ -84,12 +106,18 @@ test('login sets a valid JWT cookie accepted by /auth/me', async () => {
     .getSetCookie()
     .find((cookie) => cookie.startsWith('token='))
   assert.ok(tokenCookie, 'login response should set the JWT cookie')
+  assert.match(tokenCookie, /;\s*Secure(?:;|$)/i)
+  assert.match(tokenCookie, /;\s*HttpOnly(?:;|$)/i)
+  assert.match(tokenCookie, /;\s*SameSite=None(?:;|$)/i)
 
   const token = tokenCookie.split(';')[0].slice('token='.length)
   assert.equal(jwt.verify(token, process.env.JWT_SECRET).sub, userId.toString())
 
   const meResponse = await fetch(`${apiUrl}/auth/me`, {
-    headers: { Cookie: `${csrfCookies}; token=${token}` },
+    headers: {
+      Cookie: `${csrfCookies}; token=${token}`,
+      Origin: process.env.CLIENT_URL,
+    },
   })
   assert.equal(meResponse.status, 200)
   assert.equal((await meResponse.json()).user.id, userId.toString())

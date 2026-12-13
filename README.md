@@ -189,7 +189,7 @@ Task reads support cursor-based pagination. Completed recurring tasks create the
 | `DEMO_USER_EMAIL` | No | `demo@listify.local` | Demo account email |
 | `DEMO_USER_PASSWORD` | No | Example value in `.env.example` | Demo account password |
 
-The client reads `VITE_API_URL` as its API base URL. Set it in `client/.env`; `/api` uses the Vite development proxy locally, while a deployed frontend should use the backend origin with `/api` (for example, `https://your-api.example.com/api`).
+The client reads `VITE_API_URL` as its API base URL. `/api` uses the Vite development proxy locally. For the deployed frontend, configure Vercel's `VITE_API_URL` build environment variable as `https://listify-api-6fc1.onrender.com/api`; configure the backend's `CLIENT_URL` as the exact frontend origin.
 
 ## Reminders
 
@@ -203,6 +203,7 @@ Browsers do not guarantee notification delivery after every Listify tab is close
 - Set `NODE_ENV=production`.
 - Set `CLIENT_URL` to the exact frontend origin.
 - Use HTTPS and route `/api` through the same origin as the frontend.
+- Direct cross-origin requests use `Secure; SameSite=None` auth and CSRF cookies. Some browsers block third-party cookies regardless, so a same-origin `/api` proxy is the most reliable deployment.
 - Keep MongoDB credentials private and restrict database network access.
 - Do not use the example demo credentials or development secrets outside local testing.
 - Build the client with `npm run build --prefix client` and serve `client/dist` from a static host or reverse proxy.

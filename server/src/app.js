@@ -14,19 +14,17 @@ import {
 const app = express()
 app.set('trust proxy', 1)
 
-const developmentOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173']
-const allowedOrigins = [
-  process.env.CLIENT_URL,
-  ...(process.env.NODE_ENV === 'production' ? [] : developmentOrigins),
-].filter(Boolean)
+const corsOptions = {
+  origin: (origin, callback) => {
+    callback(null, Boolean(origin && process.env.CLIENT_URL && origin === process.env.CLIENT_URL))
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  optionsSuccessStatus: 204,
+}
 
 app.use(helmet())
-app.use(
-  cors({
-    origin: allowedOrigins,
-    credentials: true,
-  }),
-)
+app.use(cors(corsOptions))
 app.use(express.json({ limit: '32kb' }))
 app.use(cookieParser())
 
