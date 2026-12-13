@@ -189,7 +189,7 @@ Task reads support cursor-based pagination. Completed recurring tasks create the
 | `DEMO_USER_EMAIL` | No | `demo@listify.local` | Demo account email |
 | `DEMO_USER_PASSWORD` | No | Example value in `.env.example` | Demo account password |
 
-The client has no required environment variables in the local setup because it uses the same-origin `/api` path.
+The client reads `VITE_API_URL` as its API base URL. Set it in `client/.env`; `/api` uses the Vite development proxy locally, while a deployed frontend should use the backend origin with `/api` (for example, `https://your-api.example.com/api`).
 
 ## Reminders
 
