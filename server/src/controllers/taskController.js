@@ -82,14 +82,12 @@ async function getVirtualTask(taskId, userId) {
     seriesId: virtual.seriesId,
     dueDate: virtual.dueDate,
     userId,
-    cancelled: { $ne: true },
   })
     .select(taskProjection)
     .lean()
 
-  return occurrence
-    ? serializeTask(occurrence)
-    : serializeVirtualTask(template, virtual.dueDate)
+  if (occurrence?.cancelled) return null
+  return occurrence ? serializeTask(occurrence) : serializeVirtualTask(template, virtual.dueDate)
 }
 
 function decodeCursor(cursor) {
@@ -196,10 +194,15 @@ export async function getTasks(req, res) {
       .select(taskProjection)
       .lean()
 
+    const occurrenceRecords = await Task.find({
+      userId,
+      dueDate: date,
+      seriesId: { $exists: true },
+    })
+      .select('seriesId')
+      .lean()
     const occurrenceSeriesIds = new Set(
-      foundTasks
-        .filter((task) => task.seriesId)
-        .map((task) => task.seriesId.toString()),
+      occurrenceRecords.map((task) => task.seriesId.toString()),
     )
     const virtualTasks = templates
       .filter(

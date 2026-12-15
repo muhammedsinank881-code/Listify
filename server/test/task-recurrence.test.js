@@ -5,6 +5,7 @@ import Task from '../src/models/Task.js'
 import {
   createNextOccurrence,
   isOccurrenceDate,
+  parseVirtualTaskId,
   getReminderAtForOccurrence,
   getNextOccurrenceDate,
 } from '../src/services/taskRecurrence.js'
@@ -89,6 +90,15 @@ test('virtual recurrence matches daily, selected weekly, and monthly dates', () 
     ),
     true,
   )
+})
+
+test('virtual task IDs round-trip their series and date', () => {
+  const seriesId = new mongoose.Types.ObjectId()
+  const dueDate = new Date('2026-12-16T00:00:00.000Z')
+  const taskId = `virtual:${seriesId}:2026-12-16`
+
+  assert.deepEqual(parseVirtualTaskId(taskId), { seriesId: seriesId.toString(), dueDate })
+  assert.equal(parseVirtualTaskId(seriesId.toString()), null)
 })
 
 test('recurring reminders keep their local time across daylight saving changes', () => {
