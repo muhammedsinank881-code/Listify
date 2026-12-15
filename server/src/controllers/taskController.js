@@ -4,10 +4,14 @@ import Task from '../models/Task.js'
 import {
   createNextOccurrence,
   createTaskSeriesId,
+  createVirtualTaskId,
+  getReminderAtForOccurrence,
+  isOccurrenceDate,
+  parseVirtualTaskId,
 } from '../services/taskRecurrence.js'
 
 const taskProjection =
-  '_id title description color dueDate reminderAt reminderTimeZone completed listIds repeat sortOrder seriesId createdAt updatedAt'
+  '_id title description color dueDate reminderAt reminderTimeZone completed cancelled listIds repeat sortOrder seriesId createdAt updatedAt'
 
 function getDateRange(dateKey) {
   const start = new Date(`${dateKey}T00:00:00.000Z`)
@@ -18,6 +22,8 @@ function getDateRange(dateKey) {
 }
 
 function serializeTask(task) {
+  if (task.isVirtual) return task
+
   return {
     id: task._id.toString(),
     title: task.title,
@@ -27,12 +33,63 @@ function serializeTask(task) {
     reminderAt: task.reminderAt?.toISOString() || null,
     reminderTimeZone: task.reminderTimeZone || null,
     completed: task.completed,
+    cancelled: task.cancelled || false,
     listIds: task.listIds.map(String),
     repeat: task.repeat,
     sortOrder: task.sortOrder || 0,
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
   }
+}
+
+function serializeVirtualTask(task, dueDate) {
+  return {
+    ...serializeTask(task),
+    id: createVirtualTaskId(task.seriesId || task._id, dueDate),
+    dueDate: dueDate.toISOString().slice(0, 10),
+    reminderAt:
+      getReminderAtForOccurrence(task, dueDate)?.toISOString() || null,
+    completed: false,
+    isVirtual: true,
+  }
+}
+
+async function findRecurringTemplate(seriesId, userId) {
+  return Task.findOne({
+    _id: seriesId,
+    seriesId,
+    userId,
+    repeat: { $ne: null },
+    cancelled: { $ne: true },
+  })
+    .select(taskProjection)
+    .lean()
+}
+
+async function getVirtualTask(taskId, userId) {
+  const virtual = parseVirtualTaskId(taskId)
+  if (!virtual) return null
+
+  const template = await findRecurringTemplate(virtual.seriesId, userId)
+  if (
+    !template ||
+    !isOccurrenceDate(template.dueDate, virtual.dueDate, template.repeat)
+  ) {
+    return null
+  }
+
+  const occurrence = await Task.findOne({
+    seriesId: virtual.seriesId,
+    dueDate: virtual.dueDate,
+    userId,
+    cancelled: { $ne: true },
+  })
+    .select(taskProjection)
+    .lean()
+
+  return occurrence
+    ? serializeTask(occurrence)
+    : serializeVirtualTask(template, virtual.dueDate)
 }
 
 function decodeCursor(cursor) {
@@ -115,16 +172,57 @@ export async function getTasks(req, res) {
     ]
   }
 
+  filter.cancelled = { $ne: true }
+
   const foundTasks = await Task.find(filter)
     .select(taskProjection)
     .sort({ dueDate: 1, sortOrder: 1, _id: 1 })
     .limit(51)
     .lean()
-  const hasMore = foundTasks.length > 50
-  const tasks = foundTasks.slice(0, 50)
+  let tasks = foundTasks
+  if (
+    !req.query.listId &&
+    !req.query.cursor &&
+    req.query.completed !== 'true'
+  ) {
+    const date = new Date(`${req.query.date || new Date().toISOString().slice(0, 10)}T00:00:00.000Z`)
+    const templates = await Task.find({
+      userId,
+      seriesId: { $exists: true },
+      repeat: { $ne: null },
+      cancelled: { $ne: true },
+      dueDate: { $lt: date },
+    })
+      .select(taskProjection)
+      .lean()
+
+    const occurrenceSeriesIds = new Set(
+      foundTasks
+        .filter((task) => task.seriesId)
+        .map((task) => task.seriesId.toString()),
+    )
+    const virtualTasks = templates
+      .filter(
+        (template) =>
+          template._id.toString() === template.seriesId.toString() &&
+          isOccurrenceDate(template.dueDate, date, template.repeat) &&
+          !occurrenceSeriesIds.has(template.seriesId.toString()),
+      )
+      .map((template) => serializeVirtualTask(template, date))
+
+    tasks = [...foundTasks, ...virtualTasks].sort(
+      (left, right) =>
+        new Date(left.dueDate).getTime() - new Date(right.dueDate).getTime() ||
+        (left.sortOrder || 0) - (right.sortOrder || 0) ||
+        String(left._id || left.id).localeCompare(String(right._id || right.id)),
+    )
+  }
+
+  const hasMore = tasks.length > 50
+  tasks = tasks.slice(0, 50)
   const lastTask = tasks[tasks.length - 1]
   const nextCursor =
-    hasMore && lastTask
+    hasMore && lastTask && !lastTask.isVirtual
       ? Buffer.from(
           JSON.stringify({
             dueDate: lastTask.dueDate.toISOString(),
@@ -141,9 +239,15 @@ export async function getTasks(req, res) {
 }
 
 export async function getTask(req, res) {
+  const virtualTask = await getVirtualTask(req.params.id, req.user.sub)
+  if (virtualTask) {
+    return res.status(200).json({ task: virtualTask })
+  }
+
   const task = await Task.findOne({
     _id: req.params.id,
     userId: req.user.sub,
+    cancelled: { $ne: true },
   })
     .select(taskProjection)
     .lean()
@@ -164,6 +268,7 @@ export async function getTaskSummary(req, res) {
       $match: {
         userId,
         dueDate: { $gte: start, $lt: end },
+        cancelled: { $ne: true },
       },
     },
     {
@@ -187,6 +292,7 @@ export async function getUpcomingReminders(req, res) {
   const reminders = await Task.find({
     userId: req.user.sub,
     completed: false,
+    cancelled: { $ne: true },
     reminderAt: {
       $gte: new Date(req.query.from),
       $lt: new Date(req.query.to),
@@ -270,8 +376,79 @@ export async function updateTask(req, res) {
     return res.status(400).json({ message: 'No task fields were provided.' })
   }
 
+  const virtual = parseVirtualTaskId(req.params.id)
+  if (virtual) {
+    const template = await findRecurringTemplate(virtual.seriesId, req.user.sub)
+    if (
+      !template ||
+      !isOccurrenceDate(template.dueDate, virtual.dueDate, template.repeat)
+    ) {
+      return res.status(404).json({ message: 'Task not found.' })
+    }
+
+    const seriesUpdates = { ...updates }
+    delete seriesUpdates.completed
+    delete seriesUpdates.dueDate
+
+    const updatedTemplate = Object.keys(seriesUpdates).length
+      ? await Task.findOneAndUpdate(
+          { _id: template._id, userId: req.user.sub },
+          { $set: seriesUpdates },
+          { new: true, runValidators: true, context: 'query' },
+        )
+          .select(taskProjection)
+          .lean()
+      : template
+
+    if (req.body.completed !== true) {
+      return res.status(200).json({
+        task: serializeVirtualTask(updatedTemplate, virtual.dueDate),
+      })
+    }
+
+    const completedOccurrence = await Task.findOneAndUpdate(
+      {
+        seriesId: template.seriesId,
+        dueDate: virtual.dueDate,
+        userId: req.user.sub,
+        cancelled: { $ne: true },
+      },
+      {
+        $setOnInsert: {
+          userId: req.user.sub,
+          title: updatedTemplate.title,
+          description: updatedTemplate.description,
+          color: updatedTemplate.color,
+          reminderAt: updatedTemplate.reminderAt,
+          reminderTimeZone: updatedTemplate.reminderTimeZone,
+          listIds: updatedTemplate.listIds,
+          repeat: updatedTemplate.repeat,
+          sortOrder: updatedTemplate.sortOrder,
+          seriesId: template.seriesId,
+          dueDate: virtual.dueDate,
+          completed: true,
+          cancelled: false,
+        },
+      },
+      {
+        upsert: true,
+        new: true,
+        runValidators: true,
+        setDefaultsOnInsert: true,
+      },
+    )
+      .select(taskProjection)
+      .lean()
+
+    return res.status(200).json({ task: serializeTask(completedOccurrence) })
+  }
+
   const task = await Task.findOneAndUpdate(
-    { _id: req.params.id, userId: req.user.sub },
+    {
+      _id: req.params.id,
+      userId: req.user.sub,
+      cancelled: { $ne: true },
+    },
     { $set: updates },
     { new: true, runValidators: true, context: 'query' },
   )
@@ -290,6 +467,70 @@ export async function updateTask(req, res) {
 }
 
 export async function deleteTask(req, res) {
+  const virtual = parseVirtualTaskId(req.params.id)
+  if (virtual) {
+    const template = await findRecurringTemplate(virtual.seriesId, req.user.sub)
+    if (
+      !template ||
+      !isOccurrenceDate(template.dueDate, virtual.dueDate, template.repeat)
+    ) {
+      return res.status(404).json({ message: 'Task not found.' })
+    }
+
+    await Task.updateOne(
+      {
+        seriesId: virtual.seriesId,
+        dueDate: virtual.dueDate,
+        userId: req.user.sub,
+      },
+      {
+        $setOnInsert: {
+          userId: req.user.sub,
+          title: template.title,
+          description: template.description,
+          color: template.color,
+          dueDate: virtual.dueDate,
+          reminderAt: null,
+          reminderTimeZone: null,
+          completed: false,
+          cancelled: true,
+          listIds: template.listIds,
+          repeat: template.repeat,
+          sortOrder: template.sortOrder,
+          seriesId: virtual.seriesId,
+        },
+      },
+      { upsert: true, runValidators: true, setDefaultsOnInsert: true },
+    )
+
+    return res.status(204).end()
+  }
+
+  const task = await Task.findOne({
+    _id: req.params.id,
+    userId: req.user.sub,
+    cancelled: { $ne: true },
+  })
+    .select(taskProjection)
+    .lean()
+
+  if (!task) {
+    return res.status(404).json({ message: 'Task not found.' })
+  }
+
+  if (task.repeat && task.seriesId) {
+    if (task._id.toString() === task.seriesId.toString()) {
+      await Task.deleteMany({ seriesId: task.seriesId, userId: req.user.sub })
+      return res.status(204).end()
+    }
+
+    await Task.updateOne(
+      { _id: task._id, userId: req.user.sub },
+      { $set: { cancelled: true } },
+    )
+    return res.status(204).end()
+  }
+
   const result = await Task.deleteOne({
     _id: req.params.id,
     userId: req.user.sub,

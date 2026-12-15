@@ -4,6 +4,7 @@ import mongoose from 'mongoose'
 import Task from '../src/models/Task.js'
 import {
   createNextOccurrence,
+  isOccurrenceDate,
   getReminderAtForOccurrence,
   getNextOccurrenceDate,
 } from '../src/services/taskRecurrence.js'
@@ -51,6 +52,43 @@ test('monthly repeats on the same day and skips months without that date', () =>
   )
 
   assert.equal(dateKey(next), '2026-03-31')
+})
+
+test('virtual recurrence matches daily, selected weekly, and monthly dates', () => {
+  const templateDate = new Date('2026-01-31T00:00:00.000Z')
+
+  assert.equal(
+    isOccurrenceDate(
+      templateDate,
+      new Date('2026-03-31T00:00:00.000Z'),
+      { frequency: 'monthly', days: [] },
+    ),
+    true,
+  )
+  assert.equal(
+    isOccurrenceDate(
+      templateDate,
+      new Date('2026-02-28T00:00:00.000Z'),
+      { frequency: 'monthly', days: [] },
+    ),
+    false,
+  )
+  assert.equal(
+    isOccurrenceDate(
+      new Date('2026-12-14T00:00:00.000Z'),
+      new Date('2026-12-16T00:00:00.000Z'),
+      { frequency: 'weekly', days: ['Wed'] },
+    ),
+    true,
+  )
+  assert.equal(
+    isOccurrenceDate(
+      new Date('2026-12-14T00:00:00.000Z'),
+      new Date('2026-12-15T00:00:00.000Z'),
+      { frequency: 'daily', days: [] },
+    ),
+    true,
+  )
 })
 
 test('recurring reminders keep their local time across daylight saving changes', () => {

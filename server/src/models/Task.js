@@ -86,6 +86,10 @@ const taskSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    cancelled: {
+      type: Boolean,
+      default: false,
+    },
     listIds: {
       type: [
         {

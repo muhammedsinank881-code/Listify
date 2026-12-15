@@ -2,6 +2,7 @@ import mongoose from 'mongoose'
 import Task from '../models/Task.js'
 
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const virtualTaskPrefix = 'virtual:'
 
 function getTimeZoneParts(date, timeZone) {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -96,6 +97,65 @@ export function getNextOccurrenceDate(dueDate, repeat) {
   }
 
   throw new Error(`Unsupported repeat frequency: ${repeat.frequency}`)
+}
+
+export function isOccurrenceDate(templateDueDate, occurrenceDate, repeat) {
+  if (
+    !(templateDueDate instanceof Date) ||
+    Number.isNaN(templateDueDate.getTime()) ||
+    !(occurrenceDate instanceof Date) ||
+    Number.isNaN(occurrenceDate.getTime())
+  ) {
+    return false
+  }
+
+  if (occurrenceDate.getTime() <= templateDueDate.getTime()) return false
+
+  if (repeat.frequency === 'daily') {
+    const difference = occurrenceDate.getTime() - templateDueDate.getTime()
+    return difference > 0 && difference % (24 * 60 * 60 * 1000) === 0
+  }
+
+  if (repeat.frequency === 'weekly') {
+    return repeat.days?.includes(weekdays[occurrenceDate.getUTCDay()]) ?? false
+  }
+
+  if (repeat.frequency === 'monthly') {
+    const monthDifference =
+      (occurrenceDate.getUTCFullYear() - templateDueDate.getUTCFullYear()) * 12 +
+      occurrenceDate.getUTCMonth() -
+      templateDueDate.getUTCMonth()
+
+    return (
+      monthDifference > 0 &&
+      occurrenceDate.getUTCDate() === templateDueDate.getUTCDate()
+    )
+  }
+
+  return false
+}
+
+export function createVirtualTaskId(seriesId, dueDate) {
+  return `${virtualTaskPrefix}${seriesId}:${dueDate.toISOString().slice(0, 10)}`
+}
+
+export function parseVirtualTaskId(taskId) {
+  if (typeof taskId !== 'string' || !taskId.startsWith(virtualTaskPrefix)) {
+    return null
+  }
+
+  const [, seriesId, dateKey] = taskId.split(':')
+  if (!mongoose.isValidObjectId(seriesId)) return null
+
+  const dueDate = new Date(`${dateKey}T00:00:00.000Z`)
+  if (
+    Number.isNaN(dueDate.getTime()) ||
+    dueDate.toISOString().slice(0, 10) !== dateKey
+  ) {
+    return null
+  }
+
+  return { seriesId, dueDate }
 }
 
 export function getReminderAtForOccurrence(task, dueDate) {

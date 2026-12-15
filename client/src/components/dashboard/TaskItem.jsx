@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Repeat2, Trash2 } from 'lucide-react'
 import { toast } from 'react-toastify'
 import { useTaskMutations } from '../../hooks/useTaskMutations.js'
 import { getApiErrorMessage } from '../../utils/apiError.js'
@@ -37,6 +37,11 @@ function TaskItem({ task }) {
       <span className={task.completed ? 'task-item-title is-complete' : 'task-item-title'}>
         {task.title}
       </span>
+      {task.repeat && (
+        <span className="task-repeat-indicator" title="Repeating task">
+          <Repeat2 size={14} aria-hidden="true" />
+        </span>
+      )}
       <div className="task-item-actions">
         <Link
           aria-label={`Edit ${task.title}`}

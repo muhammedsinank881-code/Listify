@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import mongoose from 'mongoose'
 import { body, param, query } from 'express-validator'
 import {
   createTask,
@@ -9,12 +10,19 @@ import {
   getUpcomingReminders,
   updateTask,
 } from '../controllers/taskController.js'
+import { parseVirtualTaskId } from '../services/taskRecurrence.js'
 import { authMiddleware } from '../middleware/authMiddleware.js'
 import { validateRequest } from '../middleware/validateRequest.js'
 
 const router = Router()
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const hexColorPattern = /^#[0-9a-fA-F]{6}$/
+const taskIdRule = (field) =>
+  field.custom(
+    (taskId) =>
+      mongoose.isValidObjectId(taskId) || Boolean(parseVirtualTaskId(taskId)),
+  )
+    .withMessage('Task ID must be valid.')
 
 function isDateKey(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
@@ -172,13 +180,13 @@ router.post(
 )
 router.get(
   '/:id',
-  param('id').isMongoId().withMessage('Task ID must be valid.'),
+  taskIdRule(param('id')),
   validateRequest,
   getTask,
 )
 router.patch(
   '/:id',
-  param('id').isMongoId().withMessage('Task ID must be valid.'),
+  taskIdRule(param('id')),
   body('title')
     .optional()
     .isString()
@@ -227,7 +235,7 @@ router.patch(
 )
 router.delete(
   '/:id',
-  param('id').isMongoId().withMessage('Task ID must be valid.'),
+  taskIdRule(param('id')),
   validateRequest,
   deleteTask,
 )

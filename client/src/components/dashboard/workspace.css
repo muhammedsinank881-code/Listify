@@ -378,6 +378,17 @@
   overflow-wrap: anywhere;
 }
 
+.task-repeat-indicator {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 72%);
+  color: #42484d;
+}
+
 .task-item-actions {
   display: flex;
   align-items: center;
@@ -393,15 +404,18 @@
   place-items: center;
   border: 0;
   border-radius: 5px;
-  background: transparent;
-  color: #50565b;
+  flex: 0 0 28px;
+  border: 1px solid rgb(255 255 255 / 70%);
+  background: rgb(255 255 255 / 88%);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
+  color: #30363a;
   cursor: pointer;
   text-decoration: none;
 }
 
 .task-item-action:hover,
 .task-item-action:focus-visible {
-  background: rgb(255 255 255 / 70%);
+  background: #fff;
   color: #1877f2;
 }
 
@@ -1056,6 +1070,18 @@
 :root[data-theme='dark'] .task-item-action:hover,
 :root[data-theme='dark'] .task-item-action:focus-visible {
   background: rgb(24 30 38 / 75%);
+}
+
+:root[data-theme='dark'] .task-repeat-indicator,
+:root[data-theme='dark'] .task-item-action {
+  border-color: rgb(255 255 255 / 14%);
+  background: rgb(28 35 44 / 92%);
+  color: #e8edf3;
+}
+
+:root[data-theme='dark'] .task-item-action:hover,
+:root[data-theme='dark'] .task-item-action:focus-visible {
+  background: #354252;
 }
 
 :root[data-theme='dark'] .task-item input {
