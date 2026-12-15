@@ -11,10 +11,14 @@ import {
 } from '../services/taskService.js'
 import { queryKeys } from '../queries/queryKeys.js'
 
-export function useTaskList({ date, listId }) {
+export function useTaskList({ date, listId, completed }) {
   const { currentUser } = useAuth()
   const userId = currentUser?.id
-  const filters = { date: listId ? null : date, listId: listId || null }
+  const filters = {
+    date: listId ? null : date,
+    listId: listId || null,
+    completed: completed ?? null,
+  }
 
   const query = useInfiniteQuery({
     queryKey: queryKeys.taskList(userId, filters),

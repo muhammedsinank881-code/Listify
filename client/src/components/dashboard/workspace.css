@@ -199,6 +199,40 @@
   position: relative;
 }
 
+.notification-area,
+.profile-area {
+  position: relative;
+}
+
+.notification-button {
+  position: relative;
+  display: grid;
+  width: 24px;
+  height: 30px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: #50565b;
+  cursor: pointer;
+}
+
+.notification-button:hover {
+  color: #1877f2;
+}
+
+.notification-dot {
+  position: absolute;
+  top: 3px;
+  right: 1px;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  background: #d92d20;
+}
+
+.notification-menu,
 .profile-menu {
   position: absolute;
   top: 38px;
@@ -213,6 +247,69 @@
   background: #fff;
   box-shadow: 0 5px 18px rgb(0 0 0 / 12%);
   font-size: 12px;
+}
+
+.notification-menu {
+  width: 260px;
+  gap: 5px;
+}
+
+.notification-menu > span {
+  color: #777e84;
+}
+
+.notification-task-list {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #eceeef;
+}
+
+.notification-task-list > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #30363a;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.notification-task-list > button:hover,
+.notification-task-list > button:focus-visible {
+  background: #f5f6f7;
+  color: #1877f2;
+}
+
+.notification-task-list > button > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notification-task-list > button > span:last-child {
+  flex: 0 0 auto;
+  color: #777e84;
+  font-size: 11px;
+}
+
+.notification-empty,
+.notification-error {
+  margin: 8px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid #eceeef;
+  color: #777e84;
+}
+
+.notification-error {
+  color: #b42318;
 }
 
 .profile-menu > span {
@@ -918,6 +1015,7 @@
 }
 
 :root[data-theme='dark'] .profile-menu,
+:root[data-theme='dark'] .notification-menu,
 :root[data-theme='dark'] .task-settings {
   border-color: #394451;
   background: #202731;
@@ -925,12 +1023,34 @@
 }
 
 :root[data-theme='dark'] .profile-menu > span,
+:root[data-theme='dark'] .notification-menu > span,
+:root[data-theme='dark'] .notification-task-list > button > span:last-child,
+:root[data-theme='dark'] .notification-empty,
 :root[data-theme='dark'] .profile-menu > button {
   color: #bdc7d2;
 }
 
 :root[data-theme='dark'] .profile-menu > button {
   border-top-color: #394451;
+}
+
+:root[data-theme='dark'] .notification-dot {
+  border-color: #202731;
+}
+
+:root[data-theme='dark'] .notification-task-list,
+:root[data-theme='dark'] .notification-empty,
+:root[data-theme='dark'] .notification-error {
+  border-top-color: #394451;
+}
+
+:root[data-theme='dark'] .notification-task-list > button {
+  color: #e8edf3;
+}
+
+:root[data-theme='dark'] .notification-task-list > button:hover,
+:root[data-theme='dark'] .notification-task-list > button:focus-visible {
+  background: #252d38;
 }
 
 :root[data-theme='dark'] .task-item-action:hover,

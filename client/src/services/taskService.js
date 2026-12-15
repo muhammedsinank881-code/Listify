@@ -1,9 +1,10 @@
 import api from './api.js'
 
-export async function fetchTasks({ date, listId, cursor }) {
+export async function fetchTasks({ date, listId, completed, cursor }) {
   const { data } = await api.get('/tasks', {
     params: {
       ...(listId ? { listId } : { date }),
+      ...(completed !== undefined ? { completed } : {}),
       ...(cursor ? { cursor } : {}),
     },
   })
